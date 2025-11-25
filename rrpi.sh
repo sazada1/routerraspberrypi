@@ -1,14 +1,9 @@
 #!/bin/sh
-# OpenWrt Road-Warrior Setup on Raspberry Pi using WWAN (wwan0)
-# OpenVPN server (no data encryption) + PBR (Road-Warrior -> external tun*) via raw-nft
-# SSH/LuCI management via mgmt table (no firewall rules), web access for downloading .ovpn
 
-# --------- UI helpers ----------
 say() { printf "\033[1;32m[RW]\033[0m %s\n" "$*"; }
 warn() { printf "\033[1;33m[RW]\033[0m %s\n" "$*"; }
 err()  { printf "\033[1;31m[RW]\033[0m %s\n" "$*"; }
 
-# --------- small helpers ----------
 ask_var() {
   local _q="$1" _name="$2" _def="${3:-}"; local _val
   printf "%s [%s]: " "$_q" "$_def"; read -r _val || true
@@ -21,8 +16,7 @@ have_bin() { command -v "$1" >/dev/null 2>&1; }
 say "=== Road-Warrior Auto Setup (OpenWrt) ==="
 say "Checking basic parameters..."
 
-# --------- detection ----------
-PUB_DEV="wwan0"  # Public interface is WWAN
+PUB_DEV="wwan0"
 PUB_GW="$(ip -4 route show default 2>/dev/null | awk '{print $3; exit}')"
 PUB_IP="$(ip -4 -o addr show dev "$PUB_DEV" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 )"
 
@@ -35,7 +29,6 @@ if ! check_interface "$PUB_DEV"; then
   exit 1
 fi
 
-# --------- packages ----------
 say "=== Installing base packages ==="
 opkg update || warn "opkg update: errors occurred (continuing)"
 install_pkg() {
@@ -43,13 +36,13 @@ install_pkg() {
   say "Installing: $p"
   opkg install -V1 "$p" >/dev/null 2>&1 || warn "Failed to install $p (continuing)"
 }
+
 for p in ca-bundle curl wget jq ip-full iptables-nft nftables nftables-json iptables-mod-nat-extra \
          openssl-util luci luci-ssl luci-compat luci-app-openvpn \
          openvpn-openssl kmod-tun openvpn-easy-rsa unzip nano; do
   install_pkg "$p"
 done
 
-# --------- root password (stable input) ----------
 say "=== Root password (also for LuCI) ==="
 if [ -z "${ROOT_PW:-}" ]; then
   TTY=/dev/tty
@@ -65,7 +58,6 @@ if [ -z "${ROOT_PW:-}" ]; then
   fi
 fi
 
-# Set password
 if [ -n "${ROOT_PW:-}" ]; then
   printf "%s\n%s\n" "$ROOT_PW" "$ROOT_PW" | passwd root >/dev/null 2>&1 && {
     say "✓ Root password set (user-defined)";
@@ -76,7 +68,6 @@ else
   } || warn "Failed to set default password"
 fi
 
-# --------- OpenVPN server (tun0) ----------
 say "=== Configuring OpenVPN server (tun0) ==="
 ask_var "OpenVPN port (UDP)" OPORT "1194"
 ask_var "Client name (ovpn file)" CLIENT "client1"
@@ -122,7 +113,6 @@ EOF_OCNF
   say "✓ CA created"
 }
 
-# Generate server certificate
 [ -f "$OVPN_PKI/server.crt" ] || {
   openssl genrsa -out "$OVPN_PKI/server.key" 2048
   openssl req -new -key "$OVPN_PKI/server.key" -out "$OVPN_PKI/server.csr" -subj "/CN=server" \
@@ -132,7 +122,6 @@ EOF_OCNF
   say "✓ Server certificate created"
 }
 
-# Generate client certificate
 [ -f "$OVPN_PKI/$CLIENT.crt" ] || {
   openssl genrsa -out "$OVPN_PKI/$CLIENT.key" 2048
   openssl req -new -key "$OVPN_PKI/$CLIENT.key" -out "$OVPN_PKI/$CLIENT.csr" -subj "/CN=$CLIENT" \
@@ -142,12 +131,10 @@ EOF_OCNF
   say "✓ Client certificate created"
 }
 
-# Generate TLS crypt key
 openvpn --genkey secret "$OVPN_PKI/tc.key" 2>/dev/null && say "✓ TLS-crypt key generated"
 
 OVPN4="${VPN4_NET%/*}"; MASK4="$(cidr2mask "$VPN4_NET")"
 
-# Configure OpenVPN settings
 uci -q delete openvpn.rw
 uci set openvpn.rw=openvpn
 uci set openvpn.rw.enabled='1'
@@ -163,4 +150,5 @@ uci set openvpn.rw.persist_tun='1'
 uci set openvpn.rw.explicit_exit_notify='1'
 uci add_list openvpn.rw.data_ciphers='none'
 uci set openvpn.rw.data_ciphers_fallback='none'
-uci set openvpn.rw
+uci commit openvpn
+say "OpenVPN configuration complete."
