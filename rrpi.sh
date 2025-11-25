@@ -1,10 +1,3 @@
-Thanks for the clarification! Since you’re running **OpenWrt on Raspberry Pi** and using **WWAN (wwan0)** for your public connection, I’ll help you adapt the script for this setup. I'll make sure that it works for **OpenWrt on Raspberry Pi** with **OpenVPN**, **raw-nft NAT**, and **policy-based routing (PBR)**, while using **wwan0** as the public interface.
-
-### Here's the fully adapted script for **OpenWrt on Raspberry Pi** with **WWAN** (`wwan0` as your public interface):
-
----
-
-```sh
 #!/bin/sh
 # OpenWrt Road-Warrior Setup on Raspberry Pi using WWAN (wwan0)
 # OpenVPN server (no data encryption) + PBR (Road-Warrior -> external tun*) via raw-nft
@@ -171,4 +164,3 @@ uci set openvpn.rw.explicit_exit_notify='1'
 uci add_list openvpn.rw.data_ciphers='none'
 uci set openvpn.rw.data_ciphers_fallback='none'
 uci set openvpn.rw
-```
